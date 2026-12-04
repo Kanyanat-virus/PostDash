@@ -1,4 +1,5 @@
 import Papa from 'papaparse';
+import { getServiceGroup, normalizeServiceGroup } from '../utils/serviceGroup';
 
 const CSV_URLS = [
   'https://docs.google.com/spreadsheets/d/e/2PACX-1vS3fF3Mc-CETdacthakabd8EjkrOEj7_SwCDmZxrnCj80Dan_bDMxrP7Nab0aQ_3dHYdu4JEEBS-TNA/pub?output=csv',
@@ -61,8 +62,11 @@ export const fetchDashboardData = async () => {
               };
 
               const data = results.data.map(row => {
+                const serviceGroup = normalizeServiceGroup(row['กลุ่มบริการ']) || getServiceGroup(row['ชื่อบริการ']);
                 return {
                   ...row,
+                  'กลุ่มบริการ': serviceGroup,
+                  serviceGroup,
                   'ชิ้นงาน': parsePcs(row['ชิ้นงาน']),
                   'รายได้': parseRev(row['รายได้']),
                   'month': row['เดือน'] || 'Unknown',

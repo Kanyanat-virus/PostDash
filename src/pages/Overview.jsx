@@ -6,6 +6,7 @@ import {
 import { TrendingUp, Users, Package, DollarSign, Activity, Filter, RefreshCw, Download, PieChart as PieIcon } from 'lucide-react';
 import * as htmlToImage from 'html-to-image';
 import MultiSelectDropdown from '../components/MultiSelectDropdown';
+import { SERVICE_GROUPS, INTERNATIONAL } from '../utils/serviceGroup';
 
 // Common colors for charts
 const COLORS = ['#8884d8', '#82ca9d', '#ffc658', '#ff7f50', '#0088FE', '#00C49F', '#ffbb28', '#FF8042', '#00C49F'];
@@ -52,6 +53,7 @@ const Overview = ({ data }) => {
   const [filterMembership, setFilterMembership] = useState([]);
   const [filterCustType, setFilterCustType] = useState([]);
   const [filterMonth, setFilterMonth] = useState([]);
+  const [filterGroup, setFilterGroup] = useState([]);
   const [selectedTrendMetric, setSelectedTrendMetric] = useState('revenue');
   const [membershipMetric, setMembershipMetric] = useState('revenue');
   const [trendChartType, setTrendChartType] = useState('bar');
@@ -94,6 +96,7 @@ const Overview = ({ data }) => {
     setFilterMembership([]);
     setFilterCustType([]);
     setFilterMonth([]);
+    setFilterGroup([]);
   };
 
   const handleExportImage = () => {
@@ -111,7 +114,8 @@ const Overview = ({ data }) => {
   };
 
   const provinces = useMemo(() => ['All', ...Array.from(new Set(data.map(r => r['จังหวัด']).filter(Boolean))).sort()], [data]);
-  const serviceTypes = useMemo(() => ['All', ...Array.from(new Set(data.map(r => r['ชื่อบริการ'] || r['ประเภทบริการ']).filter(Boolean))).sort()], [data]);
+  const serviceGroups = useMemo(() => ['All', ...SERVICE_GROUPS], []);
+  const serviceTypes = useMemo(() => ['All', ...Array.from(new Set(data.filter(r => filterGroup.length === 0 || filterGroup.includes(r.serviceGroup)).map(r => r['ชื่อบริการ'] || r['ประเภทบริการ']).filter(Boolean))).sort()], [data, filterGroup]);
   const branches = useMemo(() => {
      return ['All', ...Array.from(new Set(
         data.filter(r => filterProv.length === 0 || filterProv.includes(r['จังหวัด']))
@@ -138,13 +142,14 @@ const Overview = ({ data }) => {
       if (filterMonth.length > 0 && !filterMonth.includes(mn)) return false;
       if (filterProv.length > 0 && !filterProv.includes(r['จังหวัด'])) return false;
       if (filterType.length > 0 && !filterType.includes(r['ชื่อบริการ'] || r['ประเภทบริการ'])) return false;
+        if (filterGroup.length > 0 && !filterGroup.includes(r.serviceGroup)) return false;
       const b = r[' ชื่อที่ทำการไปรษณีย์'] || r['ชื่อที่ทำการไปรษณีย์'];
       if (filterBranch.length > 0 && !filterBranch.includes(b)) return false;
       if (filterMembership.length > 0 && !filterMembership.includes(r.membership)) return false;
       if (filterCustType.length > 0 && !filterCustType.includes(r.customerType)) return false;
       return true;
     });
-  }, [data, filterYear, filterMonth, filterProv, filterType, filterBranch, filterMembership, filterCustType]);
+  }, [data, filterYear, filterMonth, filterProv, filterType, filterGroup, filterBranch, filterMembership, filterCustType]);
 
   // --- Calculations ---
   const latestDate = useMemo(() => {
@@ -169,6 +174,8 @@ const Overview = ({ data }) => {
     const activeAccounts = new Set();
     let domesticRev = 0;
     let intlRev = 0;
+    let domesticVol = 0;
+    let intlVol = 0;
 
     filteredData.forEach(row => {
       const rev = row['รายได้'] || 0;
@@ -181,10 +188,12 @@ const Overview = ({ data }) => {
         activeAccounts.add(row['ชื่อบัญชี']);
       }
 
-      if (row['ประเภทบริการ'] === 'ในประเทศ') {
-        domesticRev += rev;
-      } else if (row['ประเภทบริการ'] === 'ระหว่างประเทศ') {
+      if (row.serviceGroup === INTERNATIONAL) {
         intlRev += rev;
+        intlVol += vol;
+      } else {
+        domesticRev += rev;
+        domesticVol += vol;
       }
     });
 
@@ -194,6 +203,10 @@ const Overview = ({ data }) => {
       activeAccounts: activeAccounts.size,
       domesticShare: totalRev ? (domesticRev / totalRev) * 100 : 0,
       intlShare: totalRev ? (intlRev / totalRev) * 100 : 0,
+      domesticRev,
+      intlRev,
+      domesticVol,
+      intlVol,
       avgRev: totalVol ? (totalRev / totalVol) : 0,
     };
   }, [filteredData]);
@@ -216,6 +229,7 @@ const Overview = ({ data }) => {
         if (filterMonth.length > 0 && !filterMonth.includes(mn)) return false;
         if (filterProv.length > 0 && !filterProv.includes(r['จังหวัด'])) return false;
         if (filterType.length > 0 && !filterType.includes(r['ชื่อบริการ'] || r['ประเภทบริการ'])) return false;
+        if (filterGroup.length > 0 && !filterGroup.includes(r.serviceGroup)) return false;
         const b = r[' ชื่อที่ทำการไปรษณีย์'] || r['ชื่อที่ทำการไปรษณีย์'];
         if (filterBranch.length > 0 && !filterBranch.includes(b)) return false;
         if (filterMembership.length > 0 && !filterMembership.includes(r.membership)) return false;
@@ -235,7 +249,7 @@ const Overview = ({ data }) => {
      return {
         totalRev: tRev, totalVol: tVol, activeAccounts: activeAccounts.size, avgRev: tVol ? tRev / tVol : 0
      };
-  }, [data, filterYear, filterMonth, filterProv, filterType, filterBranch, filterMembership, filterCustType, yearsList]);
+  }, [data, filterYear, filterMonth, filterProv, filterType, filterGroup, filterBranch, filterMembership, filterCustType, yearsList]);
 
   const moMSummary = useMemo(() => {
      let tYear, tMonthText;
@@ -272,6 +286,7 @@ const Overview = ({ data }) => {
         if (y !== pYear || mn !== pMonthText) return false;
         if (filterProv.length > 0 && !filterProv.includes(r['จังหวัด'])) return false;
         if (filterType.length > 0 && !filterType.includes(r['ชื่อบริการ'] || r['ประเภทบริการ'])) return false;
+        if (filterGroup.length > 0 && !filterGroup.includes(r.serviceGroup)) return false;
         const b = r[' ชื่อที่ทำการไปรษณีย์'] || r['ชื่อที่ทำการไปรษณีย์'];
         if (filterBranch.length > 0 && !filterBranch.includes(b)) return false;
         if (filterMembership.length > 0 && !filterMembership.includes(r.membership)) return false;
@@ -291,7 +306,7 @@ const Overview = ({ data }) => {
      return {
         totalRev: tRev, totalVol: tVol, activeAccounts: activeAccounts.size, avgRev: tVol ? tRev / tVol : 0
      };
-  }, [data, filterYear, filterMonth, filterProv, filterType, filterBranch, filterMembership, filterCustType, filteredData]);
+  }, [data, filterYear, filterMonth, filterProv, filterType, filterGroup, filterBranch, filterMembership, filterCustType, filteredData]);
 
   const trendData = useMemo(() => {
      let primaryYears = filterYear;
@@ -318,6 +333,7 @@ const Overview = ({ data }) => {
         
         if (filterProv.length > 0 && !filterProv.includes(r['จังหวัด'])) return;
         if (filterType.length > 0 && !filterType.includes(r['ชื่อบริการ'] || r['ประเภทบริการ'])) return;
+        if (filterGroup.length > 0 && !filterGroup.includes(r.serviceGroup)) return;
         const b = r[' ชื่อที่ทำการไปรษณีย์'] || r['ชื่อที่ทำการไปรษณีย์'];
         if (filterBranch.length > 0 && !filterBranch.includes(b)) return;
         if (filterMembership.length > 0 && !filterMembership.includes(r.membership)) return;
@@ -348,7 +364,7 @@ const Overview = ({ data }) => {
        })).sort((a,b) => (mToNum[a.name] || 0) - (mToNum[b.name] || 0)),
        summary: { totalRev: currYearTotalRev, totalVol: currYearTotalVol, year: primaryYears.join(', ') }
      };
-  }, [data, filterYear, filterProv, filterType, filterBranch, filterMembership, filterCustType, yearsList]);
+  }, [data, filterYear, filterProv, filterType, filterGroup, filterBranch, filterMembership, filterCustType, yearsList]);
 
   const aiInsights = useMemo(() => {
      let current = null;
@@ -429,7 +445,7 @@ const Overview = ({ data }) => {
         avgRev: { label: 'Effectiveness Insight', value: formatCurrency(currAvg), ...eff },
         customers: { label: 'Retention Insight', value: formatNumber(current.activeAccounts) + ' ราย', ...ret }
      };
-  }, [trendData, data, filterMonth, filterProv, filterType, filterBranch, monthsList]);
+  }, [trendData, data, filterMonth, filterProv, filterType, filterGroup, filterBranch, monthsList]);
 
   const rawProvData = useMemo(() => {
     const provinceMap = {};
@@ -521,7 +537,7 @@ const Overview = ({ data }) => {
         name: acc, 
         revenue: 0, 
         volume: 0, 
-        type: row['ประเภทบริการ'],
+        type: row.customerServiceType,
         branch: row[' ชื่อที่ทำการไปรษณีย์'] || row['ชื่อที่ทำการไปรษณีย์']
       };
       accMap[acc].revenue += row['รายได้'] || 0;
@@ -563,6 +579,7 @@ const Overview = ({ data }) => {
         <MultiSelectDropdown label="Month" options={monthsList} selectedValues={filterMonth} onChange={setFilterMonth} width="w-[120px]" />
         <MultiSelectDropdown label="Province" options={provinces} selectedValues={filterProv} onChange={setFilterProv} width="w-[120px]" />
         <MultiSelectDropdown label="Branch" options={branches} selectedValues={filterBranch} onChange={setFilterBranch} width="w-[120px]" />
+        <MultiSelectDropdown label="ประเภทบริการ" options={serviceGroups} selectedValues={filterGroup} onChange={setFilterGroup} width="w-[130px]" />
         <MultiSelectDropdown label="Service" options={serviceTypes} selectedValues={filterType} onChange={setFilterType} width="w-[120px]" />
         <MultiSelectDropdown label="Membership" options={memberships} selectedValues={filterMembership} onChange={setFilterMembership} width="w-[120px]" />
         <MultiSelectDropdown label="Cust Type" options={custTypes} selectedValues={filterCustType} onChange={setFilterCustType} width="w-[120px]" />
@@ -669,6 +686,33 @@ const Overview = ({ data }) => {
                   YoY {summary.activeAccounts >= yoySummary.activeAccounts ? '+' : ''}{yoySummary.activeAccounts ? (((summary.activeAccounts - yoySummary.activeAccounts)/yoySummary.activeAccounts)*100).toFixed(1) : 0}%
                </div>
              )}
+          </div>
+        </div>
+      </div>
+
+      {/* Domestic vs International split */}
+      <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="text-sm font-bold text-gray-700 uppercase tracking-wider">สัดส่วนรายได้ ในประเทศ / ระหว่างประเทศ</h3>
+          <div className="flex gap-4 text-xs text-gray-500">
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>ในประเทศ</span>
+            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-purple-500"></span>ระหว่างประเทศ</span>
+          </div>
+        </div>
+        <div className="flex h-3 w-full rounded-full overflow-hidden bg-gray-100">
+          <div className="bg-blue-500 h-full transition-all" style={{ width: `${summary.domesticShare}%` }}></div>
+          <div className="bg-purple-500 h-full transition-all" style={{ width: `${summary.intlShare}%` }}></div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+          <div>
+            <p className="text-xs text-gray-500">ในประเทศ · {summary.domesticShare.toFixed(1)}%</p>
+            <p className="text-lg font-bold text-gray-800">{formatCurrency(summary.domesticRev)}</p>
+            <p className="text-xs text-gray-500">{formatNumber(summary.domesticVol)} ชิ้น</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">ระหว่างประเทศ · {summary.intlShare.toFixed(1)}%</p>
+            <p className="text-lg font-bold text-gray-800">{formatCurrency(summary.intlRev)}</p>
+            <p className="text-xs text-gray-500">{formatNumber(summary.intlVol)} ชิ้น</p>
           </div>
         </div>
       </div>

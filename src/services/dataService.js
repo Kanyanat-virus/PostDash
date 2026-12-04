@@ -1,4 +1,5 @@
 import Papa from 'papaparse';
+import { getCachedCsv, putCachedCsv } from './csvCache';
 import { getServiceGroup, normalizeServiceGroup } from '../utils/serviceGroup';
 
 const CSV_URLS = [
@@ -14,11 +15,11 @@ const CSV_URLS = [
 
 const META_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSKWg-wsjpfz3jRh3kACjKRsB_k1hKa_bX4u-_TdBaozYutXa1LjgPwKyPAHZV1cd5yPMqWiWyMjblO/pub?output=csv';
 
-export const fetchDashboardData = async () => {
+// Turns the raw CSV texts into the rows the pages use.
+const buildDashboardData = async (metaText, dataTexts) => {
   try {
     const metaPromise = new Promise((resolve) => {
-        Papa.parse(META_URL, {
-            download: true,
+        Papa.parse(metaText || '', {
             header: true,
             skipEmptyLines: true,
             complete: (results) => {
@@ -43,10 +44,9 @@ export const fetchDashboardData = async () => {
         });
     });
 
-    const allDataPromises = CSV_URLS.map(url => {
+    const allDataPromises = dataTexts.map((text, i) => {
         return new Promise((resolve) => {
-          Papa.parse(url, {
-            download: true,
+          Papa.parse(text || '', {
             header: true,
             skipEmptyLines: true,
             complete: (results) => {
@@ -80,7 +80,7 @@ export const fetchDashboardData = async () => {
               resolve(data);
             },
             error: (err) => {
-              console.error("Error parsing CSV:", url, err);
+              console.error("Error parsing CSV:", CSV_URLS[i], err);
               resolve([]); // Prevent total failure if one province fails
             }
           });
@@ -114,3 +114,119 @@ export const fetchDashboardData = async () => {
     return [];
   }
 };
+
+// ---------------------------------------------------------------------------
+// Loading: local cache first, Google Sheets in the background.
+// ---------------------------------------------------------------------------
+
+const ALL_URLS = [META_URL, ...CSV_URLS];
+
+// Cheap content fingerprint (FNV-1a over the text plus its length), used to
+// tell whether a freshly downloaded sheet differs from the cached one.
+const fingerprint = (text) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${text.length}:${(h >>> 0).toString(36)}`;
+};
+
+const downloadCsv = async (url) => {
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
+};
+
+let networkPromise = null;
+
+// Skip the background re-download when the cache was refreshed recently
+// (reloads, several tabs). Google also caches published CSVs for minutes.
+const FRESH_FOR_MS = 15 * 60 * 1000;
+const LAST_SYNC_KEY = 'postdash-last-sync';
+
+const getLastSync = () => {
+  try { return Number(localStorage.getItem(LAST_SYNC_KEY)) || 0; } catch { return 0; }
+};
+const setLastSync = (time) => {
+  try { localStorage.setItem(LAST_SYNC_KEY, String(time)); } catch { /* ignore */ }
+};
+const cacheIsFresh = () => Date.now() - getLastSync() < FRESH_FOR_MS;
+
+// Downloads every sheet once and saves each to the cache as it arrives.
+// Resolves to an array of { text, hash } (null for a sheet that failed).
+const fetchAllFromNetwork = () => {
+  if (!networkPromise) {
+    networkPromise = Promise.all(ALL_URLS.map(async (url) => {
+      try {
+        const text = await downloadCsv(url);
+        const hash = fingerprint(text);
+        await putCachedCsv(url, text, hash);
+        return { text, hash };
+      } catch (err) {
+        console.error('Error downloading CSV:', url, err);
+        return null;
+      }
+    })).then((fresh) => {
+      if (fresh.every(Boolean)) setLastSync(Date.now());
+      return fresh;
+    });
+  }
+  return networkPromise;
+};
+
+/**
+ * Starts downloading the sheets right away (e.g. while the login page is
+ * open) so the data is ready, or already cached, by the time it is needed.
+ */
+export const preloadDashboardData = () => {
+  if (!cacheIsFresh()) fetchAllFromNetwork();
+};
+
+/**
+ * Loads the dashboard rows.
+ *
+ * With a cached copy of every sheet it returns that copy at once
+ * (fromCache: true) and checks Google Sheets in the background. When the
+ * check finishes, onCheckDone({ changed }) is called; with changed: true the
+ * new data is already in the cache, so calling loadDashboardData() again
+ * returns it.
+ *
+ * Pass checkForUpdates: false to skip the background check (e.g. right after
+ * applying an update that was just downloaded).
+ *
+ * Without a full cache it waits for the download (fromCache: false).
+ *
+ * Returns { data, savedAt, fromCache }.
+ */
+export const loadDashboardData = async ({ onCheckDone, checkForUpdates = true } = {}) => {
+  let cached = await Promise.all(ALL_URLS.map(getCachedCsv));
+  const hasFullCache = cached.every(c => c && typeof c.text === 'string');
+
+  if (hasFullCache) {
+    const savedAt = Math.min(...cached.map(c => c.savedAt || 0));
+    const oldHashes = cached.map(c => c.hash);
+    const data = await buildDashboardData(cached[0].text, cached.slice(1).map(c => c.text));
+    cached = null; // let the raw text be garbage-collected
+
+    if (checkForUpdates && cacheIsFresh() && !networkPromise) checkForUpdates = false;
+    if (checkForUpdates) fetchAllFromNetwork().then((fresh) => {
+      networkPromise = null;
+      const changed = fresh.some((f, i) => f && f.hash !== oldHashes[i]);
+      onCheckDone?.({ changed, failed: fresh.some(f => !f) });
+    });
+
+    return { data, savedAt, fromCache: true, checking: checkForUpdates };
+  }
+
+  const fresh = await fetchAllFromNetwork();
+  networkPromise = null;
+  // A sheet that failed to download falls back to its cached copy, if any.
+  const texts = fresh.map((f, i) => f?.text ?? cached[i]?.text ?? '');
+  cached = null;
+  const data = await buildDashboardData(texts[0], texts.slice(1));
+  return { data, savedAt: Date.now(), fromCache: false };
+};
+
+/** Kept for compatibility: loads the data without the background check. */
+export const fetchDashboardData = async () => (await loadDashboardData()).data;

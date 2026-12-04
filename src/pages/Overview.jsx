@@ -537,7 +537,7 @@ const Overview = ({ data }) => {
         name: acc, 
         revenue: 0, 
         volume: 0, 
-        type: row['ประเภทบริการ'],
+        type: row.customerServiceType,
         branch: row[' ชื่อที่ทำการไปรษณีย์'] || row['ชื่อที่ทำการไปรษณีย์']
       };
       accMap[acc].revenue += row['รายได้'] || 0;
@@ -579,7 +579,7 @@ const Overview = ({ data }) => {
         <MultiSelectDropdown label="Month" options={monthsList} selectedValues={filterMonth} onChange={setFilterMonth} width="w-[120px]" />
         <MultiSelectDropdown label="Province" options={provinces} selectedValues={filterProv} onChange={setFilterProv} width="w-[120px]" />
         <MultiSelectDropdown label="Branch" options={branches} selectedValues={filterBranch} onChange={setFilterBranch} width="w-[120px]" />
-        <MultiSelectDropdown label="กลุ่มบริการ" options={serviceGroups} selectedValues={filterGroup} onChange={setFilterGroup} width="w-[130px]" />
+        <MultiSelectDropdown label="ประเภทบริการ" options={serviceGroups} selectedValues={filterGroup} onChange={setFilterGroup} width="w-[130px]" />
         <MultiSelectDropdown label="Service" options={serviceTypes} selectedValues={filterType} onChange={setFilterType} width="w-[120px]" />
         <MultiSelectDropdown label="Membership" options={memberships} selectedValues={filterMembership} onChange={setFilterMembership} width="w-[120px]" />
         <MultiSelectDropdown label="Cust Type" options={custTypes} selectedValues={filterCustType} onChange={setFilterCustType} width="w-[120px]" />

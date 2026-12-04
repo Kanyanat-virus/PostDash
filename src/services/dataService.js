@@ -62,10 +62,12 @@ export const fetchDashboardData = async () => {
               };
 
               const data = results.data.map(row => {
-                const serviceGroup = normalizeServiceGroup(row['กลุ่มบริการ']) || getServiceGroup(row['ชื่อบริการ']);
+                // ประเภทบริการ (ในประเทศ/ระหว่างประเทศ) ของแต่ละแถว มาจากคอลัมน์ "ประเภทบริการ"
+                // ในไฟล์จังหวัด (VLOOKUP จาก Master Data) ถ้ายังว่างอยู่จะเดาจากชื่อบริการแทน
+                const serviceGroup = normalizeServiceGroup(row['ประเภทบริการ'] ?? row['ประเภท']) || getServiceGroup(row['ชื่อบริการ']);
                 return {
                   ...row,
-                  'กลุ่มบริการ': serviceGroup,
+                  'ประเภทบริการ': serviceGroup,
                   serviceGroup,
                   'ชิ้นงาน': parsePcs(row['ชิ้นงาน']),
                   'รายได้': parseRev(row['รายได้']),
@@ -94,13 +96,14 @@ export const fetchDashboardData = async () => {
          return {
              ...row,
              'วันสิ้นสุดสัญญา': meta.contractEnd || row['วันสิ้นสุดสัญญา'] || 'N/A',
-             'ประเภทบริการ': meta.serviceType || row['ประเภทบริการ'] || '-',
              'ประเภทลูกค้า': meta.customerType || row['ประเภทลูกค้า'] || '-',
              'เกณฑ์ชิ้นงาน': meta.volumeCriteria || row['เกณฑ์ชิ้นงาน'] || '-',
              contractEnd: meta.contractEnd || row['วันสิ้นสุดสัญญา'] || 'N/A',
              customerType: meta.customerType || row['ประเภทลูกค้า'] || '-',
              volumeCriteria: meta.volumeCriteria || row['เกณฑ์ชิ้นงาน'] || '-',
-             serviceType: meta.serviceType || row['ประเภทบริการ'] || '-'
+             serviceType: row.serviceGroup,
+             // ประเภทบริการระดับลูกค้า จากไฟล์ "ข้อมูล" (ใช้แสดงประเภทหลักของลูกค้า)
+             customerServiceType: meta.serviceType || '-'
          };
     });
     

@@ -1,5 +1,6 @@
 import Papa from 'papaparse';
 import { getCachedCsv, putCachedCsv } from './csvCache';
+import { getServiceGroup, normalizeServiceGroup } from '../utils/serviceGroup';
 
 const CSV_URLS = [
   'https://docs.google.com/spreadsheets/d/e/2PACX-1vS3fF3Mc-CETdacthakabd8EjkrOEj7_SwCDmZxrnCj80Dan_bDMxrP7Nab0aQ_3dHYdu4JEEBS-TNA/pub?output=csv',
@@ -61,8 +62,13 @@ const buildDashboardData = async (metaText, dataTexts) => {
               };
 
               const data = results.data.map(row => {
+                // ประเภทบริการ (ในประเทศ/ระหว่างประเทศ) ของแต่ละแถว มาจากคอลัมน์ "ประเภทบริการ"
+                // ในไฟล์จังหวัด (VLOOKUP จาก Master Data) ถ้ายังว่างอยู่จะเดาจากชื่อบริการแทน
+                const serviceGroup = normalizeServiceGroup(row['ประเภทบริการ'] ?? row['ประเภท']) || getServiceGroup(row['ชื่อบริการ']);
                 return {
                   ...row,
+                  'ประเภทบริการ': serviceGroup,
+                  serviceGroup,
                   'ชิ้นงาน': parsePcs(row['ชิ้นงาน']),
                   'รายได้': parseRev(row['รายได้']),
                   'month': row['เดือน'] || 'Unknown',
@@ -90,13 +96,14 @@ const buildDashboardData = async (metaText, dataTexts) => {
          return {
              ...row,
              'วันสิ้นสุดสัญญา': meta.contractEnd || row['วันสิ้นสุดสัญญา'] || 'N/A',
-             'ประเภทบริการ': meta.serviceType || row['ประเภทบริการ'] || '-',
              'ประเภทลูกค้า': meta.customerType || row['ประเภทลูกค้า'] || '-',
              'เกณฑ์ชิ้นงาน': meta.volumeCriteria || row['เกณฑ์ชิ้นงาน'] || '-',
              contractEnd: meta.contractEnd || row['วันสิ้นสุดสัญญา'] || 'N/A',
              customerType: meta.customerType || row['ประเภทลูกค้า'] || '-',
              volumeCriteria: meta.volumeCriteria || row['เกณฑ์ชิ้นงาน'] || '-',
-             serviceType: meta.serviceType || row['ประเภทบริการ'] || '-'
+             serviceType: row.serviceGroup,
+             // ประเภทบริการระดับลูกค้า จากไฟล์ "ข้อมูล" (ใช้แสดงประเภทหลักของลูกค้า)
+             customerServiceType: meta.serviceType || '-'
          };
     });
     

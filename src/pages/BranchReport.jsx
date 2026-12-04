@@ -109,7 +109,7 @@ const AtRiskCustomers = ({ data }) => {
           name, 
           branch, 
           province: prov,
-          type: row['ประเภทบริการ'] || row['ชื่อบริการ'] || '-',
+          type: row.customerServiceType || row['ชื่อบริการ'] || '-',
           totalRev: 0,
           monthlyDataArr: []
         };
